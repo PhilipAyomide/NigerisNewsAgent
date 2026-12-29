@@ -1,0 +1,1 @@
+"""NigerisNewsAgent application."""

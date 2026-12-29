@@ -1,0 +1,35 @@
+name: Daily Telegram briefing
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+    inputs:
+      send:
+        description: Send the internal briefing to Telegram
+        type: boolean
+        default: false
+
+concurrency:
+  group: daily-telegram-briefing
+  cancel-in-progress: false
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Send daily briefing
+        if: github.event_name == 'schedule' || inputs.send == true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python -m app.jobs.daily_telegram --send
+      - name: Preview briefing
+        if: github.event_name == 'workflow_dispatch' && inputs.send != true
+        run: python -m app.jobs.daily_telegram
