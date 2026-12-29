@@ -9,6 +9,20 @@ from app.connections import load_local_env
 from app.notifications.telegram import DeliveryError, send_message
 
 
+def recipient_ids(value: str) -> list[str]:
+    return list(dict.fromkeys(part.strip() for part in value.split(',') if part.strip()))
+
+
+def deliver_to_recipients(token: str, ids: list[str], message: str) -> int:
+    failures = 0
+    for chat_id in ids:
+        try:
+            send_message(token, chat_id, message)
+        except DeliveryError:
+            failures += 1
+    return failures
+
+
 def telegram_digest(results: list[dict], now: datetime) -> str:
     if now.tzinfo is None:
         raise ValueError('Briefing time must include a timezone')
@@ -35,17 +49,20 @@ def telegram_digest(results: list[dict], now: datetime) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--send', action='store_true', help='Deliver to TELEGRAM_CHAT_ID')
+    parser.add_argument('--send', action='store_true', help='Deliver to configured Telegram chats')
     args = parser.parse_args()
     load_local_env()
-    if args.send and not (os.environ.get('TELEGRAM_BOT_TOKEN') and os.environ.get('TELEGRAM_CHAT_ID')):
+    ids = recipient_ids(os.environ.get('TELEGRAM_CHAT_ID', ''))
+    if args.send and not (os.environ.get('TELEGRAM_BOT_TOKEN') and ids):
         print('Telegram token and chat ID must be configured. No message sent.')
         return 1
     try:
         message = telegram_digest(collect_enabled(), datetime.now(timezone.utc))
         if args.send:
-            send_message(os.environ['TELEGRAM_BOT_TOKEN'], os.environ['TELEGRAM_CHAT_ID'], message)
-            print('Telegram confirmed delivery.')
+            failures = deliver_to_recipients(os.environ['TELEGRAM_BOT_TOKEN'], ids, message)
+            print(f'Telegram confirmed {len(ids) - failures} of {len(ids)} deliveries.')
+            if failures:
+                return 1
         else:
             print(message)
             print('\nPreview only. No message sent.')
